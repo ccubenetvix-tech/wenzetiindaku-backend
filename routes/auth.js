@@ -383,6 +383,17 @@ router.post('/customer/login', loginLimiter, async (req, res) => {
       });
     }
 
+    // Google-only accounts have no password hash; bcrypt.compare would throw on null
+    if (!customer.password) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'GOOGLE_ACCOUNT_NO_PASSWORD',
+          message: 'This account was created with Google. Please Log in with Google'
+        }
+      });
+    }
+
     // Check password
     const isPasswordValid = await bcrypt.compare(password, customer.password);
     if (!isPasswordValid) {
