@@ -3,6 +3,39 @@ const { supabaseAdmin } = require('../config/supabase');
 
 const router = express.Router();
 
+// Columns safe to expose on public vendor endpoints. Never use select('*') on
+// vendors in a public route: the table holds password hashes, OTPs and contact data.
+const PUBLIC_VENDOR_COLUMNS = [
+  'id',
+  'business_name',
+  'business_type',
+  'business_website',
+  'description',
+  'categories',
+  'city',
+  'state',
+  'country',
+  'profile_photo',
+  'verified',
+  'created_at'
+].join(',');
+
+// Parse a positive integer query param, falling back to a default and capping at max.
+const toPositiveInt = (value, fallback, max = Infinity) => {
+  const n = parseInt(value, 10);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(n, max);
+};
+
+// Strip characters that have meaning in PostgREST filter strings (, ( ) etc.)
+// so user input cannot alter the structure of an .or() filter.
+const sanitizeSearch = (value) =>
+  String(value || '')
+    .replace(/[,()*%\\:"']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100);
+
 /**
  * @swagger
  * /api/products:
@@ -118,12 +151,14 @@ router.get('/', async (req, res) => {
  */
 router.get('/vendors', async (req, res) => {
   try {
-    const { page = 1, limit = 20, search } = req.query;
+    const page = toPositiveInt(req.query.page, 1);
+    const limit = toPositiveInt(req.query.limit, 20, 100);
+    const search = sanitizeSearch(req.query.search);
     const offset = (page - 1) * limit;
 
     let query = supabaseAdmin
       .from('vendors')
-      .select('*', { count: 'exact' })
+      .select(PUBLIC_VENDOR_COLUMNS, { count: 'exact' })
       .eq('approved', true)
       .eq('verified', true)
       .order('created_at', { ascending: false })
@@ -151,8 +186,8 @@ router.get('/vendors', async (req, res) => {
       data: {
         vendors: vendors || [],
         pagination: {
-          page: parseInt(page),
-          limit: parseInt(limit),
+          page,
+          limit,
           total: count || 0,
           pages: Math.ceil((count || 0) / limit)
         }
@@ -180,7 +215,7 @@ router.get('/vendors/:vendorId', async (req, res) => {
 
     const { data: vendor, error } = await supabaseAdmin
       .from('vendors')
-      .select('*')
+      .select(PUBLIC_VENDOR_COLUMNS)
       .eq('id', vendorId)
       .eq('approved', true)
       .eq('verified', true)
