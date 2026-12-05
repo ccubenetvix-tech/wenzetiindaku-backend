@@ -251,9 +251,15 @@ router.post('/google/verify-token', async (req, res) => {
     }
 
     // Verify the ID Token
+    // Accept tokens issued for the Web client (website) AND the Android
+    // client (mobile app signs in with the Android OAuth client via PKCE,
+    // so its id_token aud is the Android client ID)
     const ticket = await client.verifyIdToken({
       idToken: token,
-      audience: process.env.GOOGLE_CLIENT_ID, // Specify the CLIENT_ID of the app that accesses the backend
+      audience: [
+        process.env.GOOGLE_CLIENT_ID,
+        process.env.GOOGLE_ANDROID_CLIENT_ID,
+      ].filter(Boolean), // CLIENT_IDs of the apps that access the backend
     });
     
     const payload = ticket.getPayload();
