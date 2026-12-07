@@ -78,8 +78,13 @@ router.get('/google', (req, res, next) => {
     headerReferer
   );
 
+  // Mobile app flag: when set, the callback redirects to the app's deep
+  // link (wenzetiindakuapp://auth/callback?token=...) instead of the website
+  const isMobile = req.query.mobile === '1';
+
   const state = encodeState({
     redirectBase,
+    mobile: isMobile,
     timestamp: Date.now()
   });
 
@@ -204,6 +209,14 @@ router.get('/google/callback',
 
       // Generate token
       const token = generateToken(customer.id, 'customer');
+
+      // Mobile app: redirect to the app's deep link so it can catch the
+      // session token (Chrome custom tabs can't detect https redirects)
+      if (statePayload?.mobile) {
+        return res.redirect(
+          `wenzetiindakuapp://auth/callback?token=${encodeURIComponent(token)}`
+        );
+      }
 
       // Redirect to frontend with token
       const redirectUrl = new URL('/auth/callback', frontendBase);
